@@ -1,0 +1,5 @@
+﻿algorithm,avg_waiting_h,berth_occupancy,daily_throughput_moves,infeasible_count,makespan_h,max_delay_h,objective_value,qc_utilization,scenario,total_delay_h,total_waiting_h,total_workload_moves,vessel_count
+FCFS_BASIC,0.0,0.2208,3518.447,0,103.0,0.0,4900.0,0.1761,7d,0.0,0.0,15100,8
+FCFS_QC_GREEDY,0.0,0.24,3518.447,0,103.0,0.0,4900.0,0.173,7d,0.0,0.0,15100,8
+GA_NO_QC,0.0,0.2208,3518.447,0,103.0,0.0,700.0,0.1761,7d,0.0,0.0,15100,8
+BA_QCGA,0.0,0.24,3518.447,0,103.0,0.0,700.0,0.173,7d,0.0,0.0,15100,8

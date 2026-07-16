@@ -1,0 +1,24 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="berth-qc-framework">
+    <mxGraphModel dx="1180" dy="720" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="泊位-岸桥联合优化研究框架" style="text;html=1;strokeColor=none;fillColor=none;fontSize=20;fontStyle=1" vertex="1" parent="1"><mxGeometry x="330" y="30" width="500" height="40" as="geometry" /></mxCell>
+        <mxCell id="n1" value="公开资料层&lt;br&gt;码头参数/船舶尺度" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="70" y="120" width="160" height="70" as="geometry" /></mxCell>
+        <mxCell id="n2" value="实例构造层&lt;br&gt;ETA/ETD/工作量" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="280" y="120" width="160" height="70" as="geometry" /></mxCell>
+        <mxCell id="n3" value="数学模型层&lt;br&gt;BAP + QCA" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="490" y="120" width="160" height="70" as="geometry" /></mxCell>
+        <mxCell id="n4" value="算法求解层&lt;br&gt;BA-QCGA" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="700" y="120" width="160" height="70" as="geometry" /></mxCell>
+        <mxCell id="n5" value="结果展示层&lt;br&gt;图表与三维演示" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="910" y="120" width="160" height="70" as="geometry" /></mxCell>
+        <mxCell id="e1" style="endArrow=block;html=1;rounded=0;strokeColor=#000000" edge="1" parent="1" source="n1" target="n2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e2" style="endArrow=block;html=1;rounded=0;strokeColor=#000000" edge="1" parent="1" source="n2" target="n3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e3" style="endArrow=block;html=1;rounded=0;strokeColor=#000000" edge="1" parent="1" source="n3" target="n4"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e4" style="endArrow=block;html=1;rounded=0;strokeColor=#000000" edge="1" parent="1" source="n4" target="n5"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="constraints" value="约束集合：连续岸线、船长安全间距、ETA/ETD 时间窗、岸桥总量 28 台、岸桥数量上下限" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="140" y="260" width="860" height="60" as="geometry" /></mxCell>
+        <mxCell id="input" value="输入：planning_instance" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="150" y="390" width="230" height="55" as="geometry" /></mxCell>
+        <mxCell id="output" value="输出：s_i, c_i, b_i, q_i" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="465" y="390" width="230" height="55" as="geometry" /></mxCell>
+        <mxCell id="eval" value="评价：等待、延误、占用率" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=13" vertex="1" parent="1"><mxGeometry x="780" y="390" width="230" height="55" as="geometry" /></mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

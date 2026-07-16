@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>上海洋山四期泊位-岸桥三维调度演示</title>
+  <style>
+    :root { color-scheme: light; --ink:#102033; --muted:#617184; --line:#d6e0ed; --bg:#eef3f8; --panel:#ffffff; --blue:#1d4ed8; --red:#b91c1c; --green:#047857; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+    header { height: 74px; padding: 16px 22px 10px; background: #fff; border-bottom: 1px solid var(--line); }
+    h1 { margin: 0 0 5px; font-size: 23px; letter-spacing: 0; }
+    .subtitle { color: var(--muted); font-size: 13px; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; padding: 12px; min-height: calc(100vh - 74px); }
+    .stage, aside, .toolbar, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+    .stage { min-width: 0; display: grid; grid-template-rows: auto minmax(520px, 1fr); overflow: hidden; }
+    .toolbar { border-width: 0 0 1px 0; border-radius: 8px 8px 0 0; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 11px 12px; }
+    label { color: var(--muted); font-size: 13px; }
+    select, button, input { font: inherit; border: 1px solid #c6d2e1; border-radius: 6px; background: #fff; color: var(--ink); padding: 7px 9px; }
+    button { background: var(--blue); border-color: var(--blue); color: #fff; cursor: pointer; }
+    input[type=range] { width: min(460px, 42vw); padding-inline: 0; }
+    #viewport { position: relative; min-height: 560px; background: linear-gradient(#dce9f7 0%, #eef5fb 48%, #e8edf3 49%, #e8edf3 100%); }
+    #threeCanvas { width: 100%; height: 100%; display: block; min-height: 560px; }
+    .hud { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+    .badge { background: rgba(255,255,255,.9); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; color: var(--muted); }
+    aside { padding: 12px; display: grid; gap: 12px; align-content: start; }
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; }
+    .card span { color: var(--muted); font-size: 12px; }
+    .card strong { display:block; margin-top: 5px; font-size: 21px; }
+    .panel { padding: 12px; }
+    .panel h2 { margin: 0 0 9px; font-size: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid #ebf0f6; padding: 7px 4px; text-align: left; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    tr.active { background: #eef6ff; }
+    .small { color: var(--muted); font-size: 12px; }
+    .legend { display: grid; gap: 7px; font-size: 12px; color: var(--muted); }
+    .legend i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin-right: 6px; }
+    @media (max-width: 1120px) { main { grid-template-columns: 1fr; } aside { grid-template-columns: 1fr; } input[type=range] { width: min(520px, 70vw); } }
+    @media (max-width: 640px) { header { height: auto; } main { min-height: auto; padding: 8px; } .cards { grid-template-columns: 1fr; } input[type=range] { width: 100%; } }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>上海洋山四期泊位-岸桥三维调度演示</h1>
+    <div class="subtitle">三维场景展示船舶靠泊、岸桥分配和集装箱吊装过程；右侧保留算法指标与船舶作业表</div>
+  </header>
+  <main>
+    <section class="stage">
+      <div class="toolbar">
+        <label>场景 <select id="scenario"></select></label>
+        <label>算法 <select id="algorithm"></select></label>
+        <button id="play" type="button">播放</button>
+        <label>时间 <input id="time" type="range" min="0" max="100" value="0" step="0.25"></label>
+        <strong id="timeLabel">+0h</strong>
+        <span class="small" id="dateLabel"></span>
+      </div>
+      <div id="viewport">
+        <canvas id="threeCanvas"></canvas>
+        <div class="hud">
+          <div class="badge" id="activeBadge">当前作业船舶 0 艘</div>
+          <div class="badge" id="qcBadge">岸桥占用 0 / 20 台</div>
+          <div class="badge" id="modelStatus">模型状态：未检测</div>
+          <div class="badge">岸线长度 2350 m</div>
+        </div>
+      </div>
+    </section>
+    <aside>
+      <section class="cards" id="cards"></section>
+      <section class="panel">
+        <h2>当前作业</h2>
+        <table>
+          <thead><tr><th>船舶</th><th>窗口</th><th>泊位</th><th>QC</th></tr></thead>
+          <tbody id="shipRows"></tbody>
+        </table>
+      </section>
+      <section class="panel">
+        <h2>图例</h2>
+        <div class="legend">
+          <div><i style="background:#2563eb"></i>蓝色岸桥：当前激活作业</div>
+          <div><i style="background:#d97706"></i>橙色箱体：吊具搬运中的集装箱</div>
+          <div><i style="background:#64748b"></i>灰色船舶：已排程但非当前时刻作业</div>
+        </div>
+      </section>
+    </aside>
+  </main>
+  <script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+
+const DATA = {"terminal": {"quay_length_m": 2350, "berth_clearance_m": 30}, "scenarios": {"S0_base": {"label": "S0 base", "note": "Base scenario from original vessel calls.", "horizon_start": "2026-07-17 08:00", "horizon_h": 359.933, "available_qc": 20, "metrics": [{"scenario_tag": "S0_base", "scenario_name": "base", "algorithm": "FCFS_EQUAL_QC", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 359.933, "total_qc_hours": 645.393, "qc_utilization": 0.0897, "berth_occupancy": 0.101, "avg_qc_count": 3.0, "avg_inner_imbalance_h": 3.564, "interference_count": 0, "available_qc": 20}, {"scenario_tag": "S0_base", "scenario_name": "base", "algorithm": "FCFS_GREEDY_QC", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 359.933, "total_qc_hours": 645.393, "qc_utilization": 0.0897, "berth_occupancy": 0.101, "avg_qc_count": 3.0, "avg_inner_imbalance_h": 3.564, "interference_count": 0, "available_qc": 20}, {"scenario_tag": "S0_base", "scenario_name": "base", "algorithm": "FCFS_SINGLE_BAH_GA", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 354.183, "total_qc_hours": 544.837, "qc_utilization": 0.0769, "berth_occupancy": 0.0828, "avg_qc_count": 3.125, "avg_inner_imbalance_h": 0.742, "interference_count": 0, "available_qc": 20}, {"scenario_tag": "S0_base", "scenario_name": "base", "algorithm": "MULTI_BAH_GA", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 345.867, "total_qc_hours": 578.494, "qc_utilization": 0.0836, "berth_occupancy": 0.0461, "avg_qc_count": 6.125, "avg_inner_imbalance_h": 0.902, "interference_count": 0, "available_qc": 20}], "schedules": {"FCFS_EQUAL_QC": [{"algorithm": "FCFS_EQUAL_QC", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 20:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 07:56", "eta_h": 0.0, "etd_h": 36.0, "start_h": 0.0, "end_h": 23.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-19 08:00", "etd": "2026-07-21 02:00", "start_time": "2026-07-19 08:00", "completion_time": "2026-07-20 10:57", "eta_h": 48.0, "etd_h": 90.0, "start_h": 48.0, "end_h": 74.95, "duration_h": 26.942, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 398.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-20 10:00", "etd": "2026-07-21 20:00", "start_time": "2026-07-20 10:00", "completion_time": "2026-07-21 07:42", "eta_h": 74.0, "etd_h": 108.0, "start_h": 74.0, "end_h": 95.7, "duration_h": 21.708, "delay_h": 0.0, "berth_start_m": 398.5, "berth_end_m": 763.56, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-21 14:00", "etd": "2026-07-23 08:00", "start_time": "2026-07-21 14:00", "completion_time": "2026-07-22 18:02", "eta_h": 102.0, "etd_h": 144.0, "start_h": 102.0, "end_h": 130.033, "duration_h": 28.041, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 430.0, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-22 02:00", "etd": "2026-07-23 18:00", "start_time": "2026-07-22 02:00", "completion_time": "2026-07-23 15:27", "eta_h": 114.0, "etd_h": 154.0, "start_h": 114.0, "end_h": 151.45, "duration_h": 37.442, "delay_h": 0.0, "berth_start_m": 430.0, "berth_end_m": 859.95, "loa_m": 399.95, "qc_count": 3, "estimated_moves": 2940, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-23 08:00", "etd": "2026-07-24 20:00", "start_time": "2026-07-23 08:00", "completion_time": "2026-07-24 09:34", "eta_h": 144.0, "etd_h": 180.0, "start_h": 144.0, "end_h": 169.567, "duration_h": 25.574, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-25 06:00", "etd": "2026-07-27 00:00", "start_time": "2026-07-25 06:00", "completion_time": "2026-07-26 09:33", "eta_h": 190.0, "etd_h": 232.0, "start_h": 190.0, "end_h": 217.55, "duration_h": 27.542, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.87, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-31 08:00", "etd": "2026-08-01 20:00", "start_time": "2026-07-31 08:00", "completion_time": "2026-08-01 07:56", "eta_h": 336.0, "etd_h": 372.0, "start_h": 336.0, "end_h": 359.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}], "FCFS_GREEDY_QC": [{"algorithm": "FCFS_GREEDY_QC", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 20:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 07:56", "eta_h": 0.0, "etd_h": 36.0, "start_h": 0.0, "end_h": 23.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-19 08:00", "etd": "2026-07-21 02:00", "start_time": "2026-07-19 08:00", "completion_time": "2026-07-20 10:57", "eta_h": 48.0, "etd_h": 90.0, "start_h": 48.0, "end_h": 74.95, "duration_h": 26.942, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 398.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-20 10:00", "etd": "2026-07-21 20:00", "start_time": "2026-07-20 10:00", "completion_time": "2026-07-21 07:42", "eta_h": 74.0, "etd_h": 108.0, "start_h": 74.0, "end_h": 95.7, "duration_h": 21.708, "delay_h": 0.0, "berth_start_m": 398.5, "berth_end_m": 763.56, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-21 14:00", "etd": "2026-07-23 08:00", "start_time": "2026-07-21 14:00", "completion_time": "2026-07-22 18:02", "eta_h": 102.0, "etd_h": 144.0, "start_h": 102.0, "end_h": 130.033, "duration_h": 28.041, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 430.0, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-22 02:00", "etd": "2026-07-23 18:00", "start_time": "2026-07-22 02:00", "completion_time": "2026-07-23 15:27", "eta_h": 114.0, "etd_h": 154.0, "start_h": 114.0, "end_h": 151.45, "duration_h": 37.442, "delay_h": 0.0, "berth_start_m": 430.0, "berth_end_m": 859.95, "loa_m": 399.95, "qc_count": 3, "estimated_moves": 2940, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-23 08:00", "etd": "2026-07-24 20:00", "start_time": "2026-07-23 08:00", "completion_time": "2026-07-24 09:34", "eta_h": 144.0, "etd_h": 180.0, "start_h": 144.0, "end_h": 169.567, "duration_h": 25.574, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-25 06:00", "etd": "2026-07-27 00:00", "start_time": "2026-07-25 06:00", "completion_time": "2026-07-26 09:33", "eta_h": 190.0, "etd_h": 232.0, "start_h": 190.0, "end_h": 217.55, "duration_h": 27.542, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.87, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-31 08:00", "etd": "2026-08-01 20:00", "start_time": "2026-07-31 08:00", "completion_time": "2026-08-01 07:56", "eta_h": 336.0, "etd_h": 372.0, "start_h": 336.0, "end_h": 359.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}], "FCFS_SINGLE_BAH_GA": [{"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 20:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 02:11", "eta_h": 0.0, "etd_h": 36.0, "start_h": 0.0, "end_h": 18.183, "duration_h": 18.191, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-19 08:00", "etd": "2026-07-21 02:00", "start_time": "2026-07-19 08:00", "completion_time": "2026-07-20 06:36", "eta_h": 48.0, "etd_h": 90.0, "start_h": 48.0, "end_h": 70.6, "duration_h": 22.6, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 398.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-20 10:00", "etd": "2026-07-21 20:00", "start_time": "2026-07-20 10:00", "completion_time": "2026-07-21 02:30", "eta_h": 74.0, "etd_h": 108.0, "start_h": 74.0, "end_h": 90.5, "duration_h": 16.492, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.06, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-21 14:00", "etd": "2026-07-23 08:00", "start_time": "2026-07-21 14:00", "completion_time": "2026-07-22 15:56", "eta_h": 102.0, "etd_h": 144.0, "start_h": 102.0, "end_h": 127.933, "duration_h": 25.925, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 430.0, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-22 02:00", "etd": "2026-07-23 18:00", "start_time": "2026-07-22 02:00", "completion_time": "2026-07-23 04:28", "eta_h": 114.0, "etd_h": 154.0, "start_h": 114.0, "end_h": 140.467, "duration_h": 26.473, "delay_h": 0.0, "berth_start_m": 430.0, "berth_end_m": 859.95, "loa_m": 399.95, "qc_count": 4, "estimated_moves": 2940, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-23 08:00", "etd": "2026-07-24 20:00", "start_time": "2026-07-23 08:00", "completion_time": "2026-07-24 03:25", "eta_h": 144.0, "etd_h": 180.0, "start_h": 144.0, "end_h": 163.417, "duration_h": 19.424, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-25 06:00", "etd": "2026-07-27 00:00", "start_time": "2026-07-25 06:00", "completion_time": "2026-07-26 07:30", "eta_h": 190.0, "etd_h": 232.0, "start_h": 190.0, "end_h": 215.5, "duration_h": 25.492, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.87, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-31 08:00", "etd": "2026-08-01 20:00", "start_time": "2026-07-31 08:00", "completion_time": "2026-08-01 02:11", "eta_h": 336.0, "etd_h": 372.0, "start_h": 336.0, "end_h": 354.183, "duration_h": 18.191, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}], "MULTI_BAH_GA": [{"algorithm": "MULTI_BAH_GA", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 20:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-17 17:52", "eta_h": 0.0, "etd_h": 36.0, "start_h": 0.0, "end_h": 9.867, "duration_h": 9.875, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-19 08:00", "etd": "2026-07-21 02:00", "start_time": "2026-07-19 08:00", "completion_time": "2026-07-19 19:22", "eta_h": 48.0, "etd_h": 90.0, "start_h": 48.0, "end_h": 59.367, "duration_h": 11.375, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 398.5, "loa_m": 368.5, "qc_count": 6, "estimated_moves": 1950, "bay_count": 24, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-20 10:00", "etd": "2026-07-21 20:00", "start_time": "2026-07-20 10:00", "completion_time": "2026-07-20 18:58", "eta_h": 74.0, "etd_h": 108.0, "start_h": 74.0, "end_h": 82.967, "duration_h": 8.975, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.06, "loa_m": 335.06, "qc_count": 6, "estimated_moves": 1450, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-21 14:00", "etd": "2026-07-23 08:00", "start_time": "2026-07-21 14:00", "completion_time": "2026-07-22 04:02", "eta_h": 102.0, "etd_h": 144.0, "start_h": 102.0, "end_h": 116.033, "duration_h": 14.041, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 430.0, "loa_m": 400.0, "qc_count": 6, "estimated_moves": 2200, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-22 02:00", "etd": "2026-07-23 18:00", "start_time": "2026-07-22 02:00", "completion_time": "2026-07-22 17:20", "eta_h": 114.0, "etd_h": 154.0, "start_h": 114.0, "end_h": 129.333, "duration_h": 15.334, "delay_h": 0.0, "berth_start_m": 430.0, "berth_end_m": 859.95, "loa_m": 399.95, "qc_count": 7, "estimated_moves": 2940, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-23 08:00", "etd": "2026-07-24 20:00", "start_time": "2026-07-23 08:00", "completion_time": "2026-07-23 18:35", "eta_h": 144.0, "etd_h": 180.0, "start_h": 144.0, "end_h": 154.583, "duration_h": 10.576, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1710, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-25 06:00", "etd": "2026-07-27 00:00", "start_time": "2026-07-25 06:00", "completion_time": "2026-07-25 19:49", "eta_h": 190.0, "etd_h": 232.0, "start_h": 190.0, "end_h": 203.817, "duration_h": 13.809, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.87, "loa_m": 399.87, "qc_count": 6, "estimated_moves": 2160, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-31 08:00", "etd": "2026-08-01 20:00", "start_time": "2026-07-31 08:00", "completion_time": "2026-07-31 17:52", "eta_h": 336.0, "etd_h": 372.0, "start_h": 336.0, "end_h": 345.867, "duration_h": 9.875, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}]}}, "S1_peak": {"label": "S1 peak", "note": "High-peak compressed ETA/ETD scenario.", "horizon_start": "2026-07-17 08:00", "horizon_h": 108.933, "available_qc": 18, "metrics": [{"scenario_tag": "S1_peak", "scenario_name": "peak", "algorithm": "FCFS_EQUAL_QC", "vessel_count": 8, "total_delay_h": 8.45, "avg_delay_h": 1.056, "max_delay_h": 8.45, "schedule_makespan_h": 108.933, "total_qc_hours": 645.393, "qc_utilization": 0.3291, "berth_occupancy": 0.3339, "avg_qc_count": 3.0, "avg_inner_imbalance_h": 3.564, "interference_count": 0, "available_qc": 18}, {"scenario_tag": "S1_peak", "scenario_name": "peak", "algorithm": "FCFS_GREEDY_QC", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 108.933, "total_qc_hours": 645.519, "qc_utilization": 0.3292, "berth_occupancy": 0.3025, "avg_qc_count": 3.375, "avg_inner_imbalance_h": 3.537, "interference_count": 0, "available_qc": 18}, {"scenario_tag": "S1_peak", "scenario_name": "peak", "algorithm": "FCFS_SINGLE_BAH_GA", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 103.183, "total_qc_hours": 544.837, "qc_utilization": 0.2933, "berth_occupancy": 0.2841, "avg_qc_count": 3.125, "avg_inner_imbalance_h": 0.742, "interference_count": 0, "available_qc": 18}, {"scenario_tag": "S1_peak", "scenario_name": "peak", "algorithm": "MULTI_BAH_GA", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 94.867, "total_qc_hours": 578.494, "qc_utilization": 0.3388, "berth_occupancy": 0.168, "avg_qc_count": 6.125, "avg_inner_imbalance_h": 0.902, "interference_count": 0, "available_qc": 18}], "schedules": {"FCFS_EQUAL_QC": [{"algorithm": "FCFS_EQUAL_QC", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 10:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 07:56", "eta_h": 0.0, "etd_h": 26.0, "start_h": 0.0, "end_h": 23.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 22:00", "etd": "2026-07-19 04:00", "start_time": "2026-07-17 22:00", "completion_time": "2026-07-19 00:57", "eta_h": 14.0, "etd_h": 44.0, "start_h": 14.0, "end_h": 40.95, "duration_h": 26.942, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 763.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-18 07:00", "etd": "2026-07-19 07:30", "start_time": "2026-07-18 07:00", "completion_time": "2026-07-19 04:42", "eta_h": 23.0, "etd_h": 47.5, "start_h": 23.0, "end_h": 44.7, "duration_h": 21.708, "delay_h": 0.0, "berth_start_m": 763.5, "berth_end_m": 1128.56, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 21:30", "etd": "2026-07-20 03:30", "start_time": "2026-07-18 21:30", "completion_time": "2026-07-20 01:32", "eta_h": 37.5, "etd_h": 67.5, "start_h": 37.5, "end_h": 65.533, "duration_h": 28.041, "delay_h": 0.0, "berth_start_m": 1128.56, "berth_end_m": 1558.56, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-19 07:30", "etd": "2026-07-20 12:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-20 20:57", "eta_h": 47.5, "etd_h": 76.5, "start_h": 47.5, "end_h": 84.95, "duration_h": 37.442, "delay_h": 8.45, "berth_start_m": 0.0, "berth_end_m": 429.95, "loa_m": 399.95, "qc_count": 3, "estimated_moves": 2940, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 22:30", "etd": "2026-07-21 00:30", "start_time": "2026-07-19 22:30", "completion_time": "2026-07-21 00:04", "eta_h": 62.5, "etd_h": 88.5, "start_h": 62.5, "end_h": 88.067, "duration_h": 25.574, "delay_h": 0.0, "berth_start_m": 429.95, "berth_end_m": 794.95, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-20 06:30", "etd": "2026-07-21 12:30", "start_time": "2026-07-20 06:30", "completion_time": "2026-07-21 10:03", "eta_h": 70.5, "etd_h": 100.5, "start_h": 70.5, "end_h": 98.05, "duration_h": 27.542, "delay_h": 0.0, "berth_start_m": 794.95, "berth_end_m": 1224.82, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-20 21:00", "etd": "2026-07-21 23:00", "start_time": "2026-07-20 21:00", "completion_time": "2026-07-21 20:56", "eta_h": 85.0, "etd_h": 111.0, "start_h": 85.0, "end_h": 108.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}], "FCFS_GREEDY_QC": [{"algorithm": "FCFS_GREEDY_QC", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 10:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 07:56", "eta_h": 0.0, "etd_h": 26.0, "start_h": 0.0, "end_h": 23.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 22:00", "etd": "2026-07-19 04:00", "start_time": "2026-07-17 22:00", "completion_time": "2026-07-19 00:57", "eta_h": 14.0, "etd_h": 44.0, "start_h": 14.0, "end_h": 40.95, "duration_h": 26.942, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 763.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-18 07:00", "etd": "2026-07-19 07:30", "start_time": "2026-07-18 07:00", "completion_time": "2026-07-19 04:42", "eta_h": 23.0, "etd_h": 47.5, "start_h": 23.0, "end_h": 44.7, "duration_h": 21.708, "delay_h": 0.0, "berth_start_m": 763.5, "berth_end_m": 1128.56, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 21:30", "etd": "2026-07-20 03:30", "start_time": "2026-07-18 21:30", "completion_time": "2026-07-20 01:32", "eta_h": 37.5, "etd_h": 67.5, "start_h": 37.5, "end_h": 65.533, "duration_h": 28.041, "delay_h": 0.0, "berth_start_m": 1128.56, "berth_end_m": 1558.56, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-19 07:30", "etd": "2026-07-20 12:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-20 02:15", "eta_h": 47.5, "etd_h": 76.5, "start_h": 47.5, "end_h": 66.25, "duration_h": 18.742, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.95, "loa_m": 399.95, "qc_count": 6, "estimated_moves": 2940, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 22:30", "etd": "2026-07-21 00:30", "start_time": "2026-07-19 22:30", "completion_time": "2026-07-21 00:04", "eta_h": 62.5, "etd_h": 88.5, "start_h": 62.5, "end_h": 88.067, "duration_h": 25.574, "delay_h": 0.0, "berth_start_m": 429.95, "berth_end_m": 794.95, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-20 06:30", "etd": "2026-07-21 12:30", "start_time": "2026-07-20 06:30", "completion_time": "2026-07-21 10:03", "eta_h": 70.5, "etd_h": 100.5, "start_h": 70.5, "end_h": 98.05, "duration_h": 27.542, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.87, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-20 21:00", "etd": "2026-07-21 23:00", "start_time": "2026-07-20 21:00", "completion_time": "2026-07-21 20:56", "eta_h": 85.0, "etd_h": 111.0, "start_h": 85.0, "end_h": 108.933, "duration_h": 23.941, "delay_h": 0.0, "berth_start_m": 794.95, "berth_end_m": 1159.95, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}], "FCFS_SINGLE_BAH_GA": [{"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 10:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 02:11", "eta_h": 0.0, "etd_h": 26.0, "start_h": 0.0, "end_h": 18.183, "duration_h": 18.191, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 22:00", "etd": "2026-07-19 04:00", "start_time": "2026-07-17 22:00", "completion_time": "2026-07-18 20:36", "eta_h": 14.0, "etd_h": 44.0, "start_h": 14.0, "end_h": 36.6, "duration_h": 22.6, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 763.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-18 07:00", "etd": "2026-07-19 07:30", "start_time": "2026-07-18 07:00", "completion_time": "2026-07-18 23:30", "eta_h": 23.0, "etd_h": 47.5, "start_h": 23.0, "end_h": 39.5, "duration_h": 16.492, "delay_h": 0.0, "berth_start_m": 763.5, "berth_end_m": 1128.56, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 21:30", "etd": "2026-07-20 03:30", "start_time": "2026-07-18 21:30", "completion_time": "2026-07-19 23:26", "eta_h": 37.5, "etd_h": 67.5, "start_h": 37.5, "end_h": 63.433, "duration_h": 25.925, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 430.0, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-19 07:30", "etd": "2026-07-20 12:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-20 09:58", "eta_h": 47.5, "etd_h": 76.5, "start_h": 47.5, "end_h": 73.967, "duration_h": 26.473, "delay_h": 0.0, "berth_start_m": 430.0, "berth_end_m": 859.95, "loa_m": 399.95, "qc_count": 4, "estimated_moves": 2940, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 22:30", "etd": "2026-07-21 00:30", "start_time": "2026-07-19 22:30", "completion_time": "2026-07-20 17:55", "eta_h": 62.5, "etd_h": 88.5, "start_h": 62.5, "end_h": 81.917, "duration_h": 19.424, "delay_h": 0.0, "berth_start_m": 859.95, "berth_end_m": 1224.95, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-20 06:30", "etd": "2026-07-21 12:30", "start_time": "2026-07-20 06:30", "completion_time": "2026-07-21 08:00", "eta_h": 70.5, "etd_h": 100.5, "start_h": 70.5, "end_h": 96.0, "duration_h": 25.492, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.87, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-20 21:00", "etd": "2026-07-21 23:00", "start_time": "2026-07-20 21:00", "completion_time": "2026-07-21 15:11", "eta_h": 85.0, "etd_h": 111.0, "start_h": 85.0, "end_h": 103.183, "duration_h": 18.191, "delay_h": 0.0, "berth_start_m": 429.87, "berth_end_m": 794.87, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}], "MULTI_BAH_GA": [{"algorithm": "MULTI_BAH_GA", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 10:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-17 17:52", "eta_h": 0.0, "etd_h": 26.0, "start_h": 0.0, "end_h": 9.867, "duration_h": 9.875, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 22:00", "etd": "2026-07-19 04:00", "start_time": "2026-07-17 22:00", "completion_time": "2026-07-18 09:22", "eta_h": 14.0, "etd_h": 44.0, "start_h": 14.0, "end_h": 25.367, "duration_h": 11.375, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 398.5, "loa_m": 368.5, "qc_count": 6, "estimated_moves": 1950, "bay_count": 24, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-18 07:00", "etd": "2026-07-19 07:30", "start_time": "2026-07-18 07:00", "completion_time": "2026-07-18 15:58", "eta_h": 23.0, "etd_h": 47.5, "start_h": 23.0, "end_h": 31.967, "duration_h": 8.975, "delay_h": 0.0, "berth_start_m": 398.5, "berth_end_m": 763.56, "loa_m": 335.06, "qc_count": 6, "estimated_moves": 1450, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 21:30", "etd": "2026-07-20 03:30", "start_time": "2026-07-18 21:30", "completion_time": "2026-07-19 11:32", "eta_h": 37.5, "etd_h": 67.5, "start_h": 37.5, "end_h": 51.533, "duration_h": 14.041, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 430.0, "loa_m": 400.0, "qc_count": 6, "estimated_moves": 2200, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-19 07:30", "etd": "2026-07-20 12:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-19 22:50", "eta_h": 47.5, "etd_h": 76.5, "start_h": 47.5, "end_h": 62.833, "duration_h": 15.334, "delay_h": 0.0, "berth_start_m": 430.0, "berth_end_m": 859.95, "loa_m": 399.95, "qc_count": 7, "estimated_moves": 2940, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 22:30", "etd": "2026-07-21 00:30", "start_time": "2026-07-19 22:30", "completion_time": "2026-07-20 09:05", "eta_h": 62.5, "etd_h": 88.5, "start_h": 62.5, "end_h": 73.083, "duration_h": 10.576, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1710, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-20 06:30", "etd": "2026-07-21 12:30", "start_time": "2026-07-20 06:30", "completion_time": "2026-07-20 20:19", "eta_h": 70.5, "etd_h": 100.5, "start_h": 70.5, "end_h": 84.317, "duration_h": 13.809, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 794.87, "loa_m": 399.87, "qc_count": 6, "estimated_moves": 2160, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-20 21:00", "etd": "2026-07-21 23:00", "start_time": "2026-07-20 21:00", "completion_time": "2026-07-21 06:52", "eta_h": 85.0, "etd_h": 111.0, "start_h": 85.0, "end_h": 94.867, "duration_h": 9.875, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}]}}, "S2_heavy_peak": {"label": "S2 heavy peak", "note": "Heavy-peak compressed ETA/ETD scenario.", "horizon_start": "2026-07-17 08:00", "horizon_h": 80.933, "available_qc": 16, "metrics": [{"scenario_tag": "S2_heavy_peak", "scenario_name": "heavy_peak", "algorithm": "FCFS_EQUAL_QC", "vessel_count": 8, "total_delay_h": 45.616, "avg_delay_h": 5.702, "max_delay_h": 15.45, "schedule_makespan_h": 80.933, "total_qc_hours": 645.393, "qc_utilization": 0.4984, "berth_occupancy": 0.4494, "avg_qc_count": 3.0, "avg_inner_imbalance_h": 3.564, "interference_count": 0, "available_qc": 16}, {"scenario_tag": "S2_heavy_peak", "scenario_name": "heavy_peak", "algorithm": "FCFS_GREEDY_QC", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 71.733, "total_qc_hours": 622.937, "qc_utilization": 0.5428, "berth_occupancy": 0.3332, "avg_qc_count": 4.375, "avg_inner_imbalance_h": 2.268, "interference_count": 0, "available_qc": 16}, {"scenario_tag": "S2_heavy_peak", "scenario_name": "heavy_peak", "algorithm": "FCFS_SINGLE_BAH_GA", "vessel_count": 8, "total_delay_h": 9.9, "avg_delay_h": 1.237, "max_delay_h": 4.467, "schedule_makespan_h": 75.183, "total_qc_hours": 544.837, "qc_utilization": 0.4529, "berth_occupancy": 0.3899, "avg_qc_count": 3.125, "avg_inner_imbalance_h": 0.742, "interference_count": 0, "available_qc": 16}, {"scenario_tag": "S2_heavy_peak", "scenario_name": "heavy_peak", "algorithm": "MULTI_BAH_GA", "vessel_count": 8, "total_delay_h": 0.0, "avg_delay_h": 0.0, "max_delay_h": 0.0, "schedule_makespan_h": 66.867, "total_qc_hours": 578.494, "qc_utilization": 0.5407, "berth_occupancy": 0.2383, "avg_qc_count": 6.125, "avg_inner_imbalance_h": 0.902, "interference_count": 0, "available_qc": 16}], "schedules": {"FCFS_EQUAL_QC": [{"algorithm": "FCFS_EQUAL_QC", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 04:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 07:56", "eta_h": 0.0, "etd_h": 20.0, "start_h": 0.0, "end_h": 23.933, "duration_h": 23.941, "delay_h": 3.933, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 17:00", "etd": "2026-07-18 16:00", "start_time": "2026-07-17 17:00", "completion_time": "2026-07-18 19:57", "eta_h": 9.0, "etd_h": 32.0, "start_h": 9.0, "end_h": 35.95, "duration_h": 26.942, "delay_h": 3.95, "berth_start_m": 365.0, "berth_end_m": 763.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-17 23:00", "etd": "2026-07-18 17:30", "start_time": "2026-07-17 23:00", "completion_time": "2026-07-18 20:42", "eta_h": 15.0, "etd_h": 33.5, "start_h": 15.0, "end_h": 36.7, "duration_h": 21.708, "delay_h": 3.2, "berth_start_m": 763.5, "berth_end_m": 1128.56, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 09:30", "etd": "2026-07-19 08:30", "start_time": "2026-07-18 09:30", "completion_time": "2026-07-19 13:32", "eta_h": 25.5, "etd_h": 48.5, "start_h": 25.5, "end_h": 53.533, "duration_h": 28.041, "delay_h": 5.033, "berth_start_m": 1128.56, "berth_end_m": 1558.56, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-18 14:30", "etd": "2026-07-19 12:30", "start_time": "2026-07-18 14:30", "completion_time": "2026-07-20 03:57", "eta_h": 30.5, "etd_h": 52.5, "start_h": 30.5, "end_h": 67.95, "duration_h": 37.442, "delay_h": 15.45, "berth_start_m": 1558.56, "berth_end_m": 1988.51, "loa_m": 399.95, "qc_count": 3, "estimated_moves": 2940, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 00:30", "etd": "2026-07-19 20:30", "start_time": "2026-07-19 00:30", "completion_time": "2026-07-20 02:04", "eta_h": 40.5, "etd_h": 60.5, "start_h": 40.5, "end_h": 66.067, "duration_h": 25.574, "delay_h": 5.567, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-19 07:30", "etd": "2026-07-20 06:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-20 11:03", "eta_h": 47.5, "etd_h": 70.5, "start_h": 47.5, "end_h": 75.05, "duration_h": 27.542, "delay_h": 4.55, "berth_start_m": 365.0, "berth_end_m": 794.87, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_EQUAL_QC", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-19 17:00", "etd": "2026-07-20 13:00", "start_time": "2026-07-19 17:00", "completion_time": "2026-07-20 16:56", "eta_h": 57.0, "etd_h": 77.0, "start_h": 57.0, "end_h": 80.933, "duration_h": 23.941, "delay_h": 3.933, "berth_start_m": 794.87, "berth_end_m": 1159.87, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}], "FCFS_GREEDY_QC": [{"algorithm": "FCFS_GREEDY_QC", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 04:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-17 22:44", "eta_h": 0.0, "etd_h": 20.0, "start_h": 0.0, "end_h": 14.733, "duration_h": 14.733, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 4, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 17:00", "etd": "2026-07-18 16:00", "start_time": "2026-07-17 17:00", "completion_time": "2026-07-18 12:14", "eta_h": 9.0, "etd_h": 32.0, "start_h": 9.0, "end_h": 28.233, "duration_h": 19.225, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 763.5, "loa_m": 368.5, "qc_count": 4, "estimated_moves": 1950, "bay_count": 24, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-17 23:00", "etd": "2026-07-18 17:30", "start_time": "2026-07-17 23:00", "completion_time": "2026-07-18 12:20", "eta_h": 15.0, "etd_h": 33.5, "start_h": 15.0, "end_h": 28.333, "duration_h": 13.333, "delay_h": 0.0, "berth_start_m": 763.5, "berth_end_m": 1128.56, "loa_m": 335.06, "qc_count": 4, "estimated_moves": 1450, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 09:30", "etd": "2026-07-19 08:30", "start_time": "2026-07-18 09:30", "completion_time": "2026-07-19 07:20", "eta_h": 25.5, "etd_h": 48.5, "start_h": 25.5, "end_h": 47.333, "duration_h": 21.825, "delay_h": 0.0, "berth_start_m": 1128.56, "berth_end_m": 1558.56, "loa_m": 400.0, "qc_count": 5, "estimated_moves": 2200, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-18 14:30", "etd": "2026-07-19 12:30", "start_time": "2026-07-18 14:30", "completion_time": "2026-07-19 09:15", "eta_h": 30.5, "etd_h": 52.5, "start_h": 30.5, "end_h": 49.25, "duration_h": 18.742, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 429.95, "loa_m": 399.95, "qc_count": 6, "estimated_moves": 2940, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 00:30", "etd": "2026-07-19 20:30", "start_time": "2026-07-19 00:30", "completion_time": "2026-07-19 16:14", "eta_h": 40.5, "etd_h": 60.5, "start_h": 40.5, "end_h": 56.233, "duration_h": 15.733, "delay_h": 0.0, "berth_start_m": 429.95, "berth_end_m": 794.95, "loa_m": 335.0, "qc_count": 4, "estimated_moves": 1710, "bay_count": 22, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-19 07:30", "etd": "2026-07-20 06:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-20 06:05", "eta_h": 47.5, "etd_h": 70.5, "start_h": 47.5, "end_h": 70.083, "duration_h": 22.583, "delay_h": 0.0, "berth_start_m": 794.95, "berth_end_m": 1224.82, "loa_m": 399.87, "qc_count": 4, "estimated_moves": 2160, "bay_count": 26, "internal_method": "equal_partition"}, {"algorithm": "FCFS_GREEDY_QC", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-19 17:00", "etd": "2026-07-20 13:00", "start_time": "2026-07-19 17:00", "completion_time": "2026-07-20 07:44", "eta_h": 57.0, "etd_h": 77.0, "start_h": 57.0, "end_h": 71.733, "duration_h": 14.733, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 4, "estimated_moves": 1600, "bay_count": 22, "internal_method": "equal_partition"}], "FCFS_SINGLE_BAH_GA": [{"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 04:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-18 02:11", "eta_h": 0.0, "etd_h": 20.0, "start_h": 0.0, "end_h": 18.183, "duration_h": 18.191, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 17:00", "etd": "2026-07-18 16:00", "start_time": "2026-07-17 17:00", "completion_time": "2026-07-18 15:36", "eta_h": 9.0, "etd_h": 32.0, "start_h": 9.0, "end_h": 31.6, "duration_h": 22.6, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 763.5, "loa_m": 368.5, "qc_count": 3, "estimated_moves": 1950, "bay_count": 24, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-17 23:00", "etd": "2026-07-18 17:30", "start_time": "2026-07-17 23:00", "completion_time": "2026-07-18 15:30", "eta_h": 15.0, "etd_h": 33.5, "start_h": 15.0, "end_h": 31.5, "duration_h": 16.492, "delay_h": 0.0, "berth_start_m": 763.5, "berth_end_m": 1128.56, "loa_m": 335.06, "qc_count": 3, "estimated_moves": 1450, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 09:30", "etd": "2026-07-19 08:30", "start_time": "2026-07-18 09:30", "completion_time": "2026-07-19 11:26", "eta_h": 25.5, "etd_h": 48.5, "start_h": 25.5, "end_h": 51.433, "duration_h": 25.925, "delay_h": 2.933, "berth_start_m": 1128.56, "berth_end_m": 1558.56, "loa_m": 400.0, "qc_count": 3, "estimated_moves": 2200, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-18 14:30", "etd": "2026-07-19 12:30", "start_time": "2026-07-18 14:30", "completion_time": "2026-07-19 16:58", "eta_h": 30.5, "etd_h": 52.5, "start_h": 30.5, "end_h": 56.967, "duration_h": 26.473, "delay_h": 4.467, "berth_start_m": 1558.56, "berth_end_m": 1988.51, "loa_m": 399.95, "qc_count": 4, "estimated_moves": 2940, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 00:30", "etd": "2026-07-19 20:30", "start_time": "2026-07-19 00:30", "completion_time": "2026-07-19 19:55", "eta_h": 40.5, "etd_h": 60.5, "start_h": 40.5, "end_h": 59.917, "duration_h": 19.424, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1710, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-19 07:30", "etd": "2026-07-20 06:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-20 09:00", "eta_h": 47.5, "etd_h": 70.5, "start_h": 47.5, "end_h": 73.0, "duration_h": 25.492, "delay_h": 2.5, "berth_start_m": 365.0, "berth_end_m": 794.87, "loa_m": 399.87, "qc_count": 3, "estimated_moves": 2160, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "FCFS_SINGLE_BAH_GA", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-19 17:00", "etd": "2026-07-20 13:00", "start_time": "2026-07-19 17:00", "completion_time": "2026-07-20 11:11", "eta_h": 57.0, "etd_h": 77.0, "start_h": 57.0, "end_h": 75.183, "duration_h": 18.191, "delay_h": 0.0, "berth_start_m": 794.87, "berth_end_m": 1159.87, "loa_m": 335.0, "qc_count": 3, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}], "MULTI_BAH_GA": [{"algorithm": "MULTI_BAH_GA", "call_id": "C001", "vessel_name": "WAN HAI A20", "eta": "2026-07-17 08:00", "etd": "2026-07-18 04:00", "start_time": "2026-07-17 08:00", "completion_time": "2026-07-17 17:52", "eta_h": 0.0, "etd_h": 20.0, "start_h": 0.0, "end_h": 9.867, "duration_h": 9.875, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C002", "vessel_name": "AFIF", "eta": "2026-07-17 17:00", "etd": "2026-07-18 16:00", "start_time": "2026-07-17 17:00", "completion_time": "2026-07-18 04:22", "eta_h": 9.0, "etd_h": 32.0, "start_h": 9.0, "end_h": 20.367, "duration_h": 11.375, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 763.5, "loa_m": 368.5, "qc_count": 6, "estimated_moves": 1950, "bay_count": 24, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C003", "vessel_name": "HMM EMERALD", "eta": "2026-07-17 23:00", "etd": "2026-07-18 17:30", "start_time": "2026-07-17 23:00", "completion_time": "2026-07-18 07:58", "eta_h": 15.0, "etd_h": 33.5, "start_h": 15.0, "end_h": 23.967, "duration_h": 8.975, "delay_h": 0.0, "berth_start_m": 763.5, "berth_end_m": 1128.56, "loa_m": 335.06, "qc_count": 6, "estimated_moves": 1450, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C004", "vessel_name": "ONE TREASURE", "eta": "2026-07-18 09:30", "etd": "2026-07-19 08:30", "start_time": "2026-07-18 09:30", "completion_time": "2026-07-18 23:32", "eta_h": 25.5, "etd_h": 48.5, "start_h": 25.5, "end_h": 39.533, "duration_h": 14.041, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 430.0, "loa_m": 400.0, "qc_count": 6, "estimated_moves": 2200, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C005", "vessel_name": "ONE INTEGRITY", "eta": "2026-07-18 14:30", "etd": "2026-07-19 12:30", "start_time": "2026-07-18 14:30", "completion_time": "2026-07-19 05:50", "eta_h": 30.5, "etd_h": 52.5, "start_h": 30.5, "end_h": 45.833, "duration_h": 15.334, "delay_h": 0.0, "berth_start_m": 430.0, "berth_end_m": 859.95, "loa_m": 399.95, "qc_count": 7, "estimated_moves": 2940, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C006", "vessel_name": "KOTA EAGLE", "eta": "2026-07-19 00:30", "etd": "2026-07-19 20:30", "start_time": "2026-07-19 00:30", "completion_time": "2026-07-19 11:05", "eta_h": 40.5, "etd_h": 60.5, "start_h": 40.5, "end_h": 51.083, "duration_h": 10.576, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1710, "bay_count": 22, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C007", "vessel_name": "OOCL HONG KONG", "eta": "2026-07-19 07:30", "etd": "2026-07-20 06:30", "start_time": "2026-07-19 07:30", "completion_time": "2026-07-19 21:19", "eta_h": 47.5, "etd_h": 70.5, "start_h": 47.5, "end_h": 61.317, "duration_h": 13.809, "delay_h": 0.0, "berth_start_m": 365.0, "berth_end_m": 794.87, "loa_m": 399.87, "qc_count": 6, "estimated_moves": 2160, "bay_count": 26, "internal_method": "bah_ga"}, {"algorithm": "MULTI_BAH_GA", "call_id": "C008", "vessel_name": "WAN HAI A06", "eta": "2026-07-19 17:00", "etd": "2026-07-20 13:00", "start_time": "2026-07-19 17:00", "completion_time": "2026-07-20 02:52", "eta_h": 57.0, "etd_h": 77.0, "start_h": 57.0, "end_h": 66.867, "duration_h": 9.875, "delay_h": 0.0, "berth_start_m": 0.0, "berth_end_m": 365.0, "loa_m": 335.0, "qc_count": 6, "estimated_moves": 1600, "bay_count": 22, "internal_method": "bah_ga"}]}}}};
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeaf2fb);
+const canvas = document.getElementById("threeCanvas");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 3000);
+camera.position.set(-250, 250, 480);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(-250, 18, -4);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.minDistance = 40;
+controls.maxDistance = 1100;
+
+const root = new THREE.Group();
+scene.add(root);
+const portRoot = new THREE.Group();
+const activityRoot = new THREE.Group();
+scene.add(portRoot, activityRoot);
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0x617184, 1.35);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1.65);
+sun.position.set(-180, 260, 160);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -620;
+sun.shadow.camera.right = 620;
+sun.shadow.camera.top = 420;
+sun.shadow.camera.bottom = -420;
+scene.add(sun);
+
+const materials = {
+  quay: new THREE.MeshStandardMaterial({ color: 0x9aa6b2, roughness: 0.82 }),
+  water: new THREE.MeshStandardMaterial({ color: 0x4d9ed6, roughness: 0.55, metalness: 0.02, transparent: true, opacity: 0.82 }),
+  yard: new THREE.MeshStandardMaterial({ color: 0xd5dbe3, roughness: 0.88 }),
+  rail: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 }),
+  shipActive: new THREE.MeshStandardMaterial({ color: 0x1f4f88, roughness: 0.76 }),
+  shipIdle: new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8, transparent: true, opacity: 0.55 }),
+  shipDeck: new THREE.MeshStandardMaterial({ color: 0xe7edf3, roughness: 0.8 }),
+  crane: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.58, metalness: 0.18 }),
+  craneIdle: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7, transparent: true, opacity: 0.48 }),
+  craneDark: new THREE.MeshStandardMaterial({ color: 0x0f2f5f, roughness: 0.54, metalness: 0.2 }),
+  craneWhite: new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.62, metalness: 0.05 }),
+  craneCable: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.42, metalness: 0.3 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x9bd4ff, roughness: 0.16, metalness: 0.02, transparent: true, opacity: 0.62 }),
+  hazard: new THREE.MeshStandardMaterial({ color: 0xffcc33, roughness: 0.7 }),
+  tire: new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 }),
+  trolley: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.48 }),
+  spreader: new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 }),
+  containerA: new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.58 }),
+  containerB: new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.58 }),
+  containerC: new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.58 }),
+};
+
+const scenarioSel = document.getElementById("scenario");
+const algorithmSel = document.getElementById("algorithm");
+const timeSlider = document.getElementById("time");
+const timeLabel = document.getElementById("timeLabel");
+const dateLabel = document.getElementById("dateLabel");
+const cards = document.getElementById("cards");
+const shipRows = document.getElementById("shipRows");
+const activeBadge = document.getElementById("activeBadge");
+const qcBadge = document.getElementById("qcBadge");
+let timer = null;
+let currentSceneObjects = [];
+let lastKey = "";
+let wavePhase = 0;
+let frameCount = 0;
+let externalPortScene = null;
+let externalCraneSource = "";
+let externalCraneStatus = "正在准备加载购买的完整码头模型...";
+let portModelSize = new THREE.Vector3(780, 220, 220);
+
+for (const key of Object.keys(DATA.scenarios)) scenarioSel.add(new Option(DATA.scenarios[key].label, key));
+fillAlgorithms();
+scenarioSel.onchange = () => { fillAlgorithms(); setInitialTime(); drawDynamicScene(true); renderPanels(); };
+algorithmSel.onchange = () => { setInitialTime(); drawDynamicScene(true); renderPanels(); };
+timeSlider.oninput = () => { drawDynamicScene(true); renderPanels(); };
+document.getElementById("play").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; document.getElementById("play").textContent = "播放"; return; }
+  document.getElementById("play").textContent = "暂停";
+  timer = setInterval(() => {
+    const max = Number(timeSlider.max);
+    let next = Number(timeSlider.value) + Math.max(0.5, max / 360);
+    if (next > max) next = 0;
+    timeSlider.value = next.toFixed(2);
+    drawDynamicScene(false);
+    renderPanels();
+  }, 120);
+};
+
+function scenario() { return DATA.scenarios[scenarioSel.value]; }
+function entries() { return scenario().schedules[algorithmSel.value] || []; }
+function metrics() { return scenario().metrics.find(m => m.algorithm === algorithmSel.value); }
+function fillAlgorithms() {
+  algorithmSel.innerHTML = "";
+  for (const key of Object.keys(scenario().schedules)) algorithmSel.add(new Option(key, key));
+  if (scenario().schedules.MULTI_BAH_GA) algorithmSel.value = "MULTI_BAH_GA";
+}
+function setInitialTime() {
+  const list = entries();
+  const maxH = Math.max(1, ...list.map(e => Number(e.end_h)));
+  timeSlider.max = Math.ceil(maxH);
+  const first = Math.min(...list.map(e => Number(e.start_h)));
+  timeSlider.value = Math.max(0, first).toFixed(2);
+}
+function esc(s) {
+  const repl = {"&":"&amp;","<":"&lt;",">":"&gt;"};
+  repl[String.fromCharCode(34)] = "&quot;";
+  repl[String.fromCharCode(39)] = "&#039;";
+  return String(s ?? "").replace(/[&<>"']/g, m => repl[m]);
+}
+function dateAt(h) {
+  const d = new Date(scenario().horizon_start.replace(" ", "T") + ":00");
+  d.setMinutes(d.getMinutes() + Math.round(h * 60));
+  return `${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+}
+const QUAY_VIEW_WIDTH = 650;
+function mapX(m) { return (Number(m) / DATA.terminal.quay_length_m - 0.5) * QUAY_VIEW_WIDTH; }
+function mapLen(m) { return Number(m) / DATA.terminal.quay_length_m * QUAY_VIEW_WIDTH; }
+
+function box(w, h, d, mat, x, y, z, cast=true) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = cast;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function cylinder(radius, length, mat, x, y, z, axis="y", cast=true) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 14), mat);
+  if (axis === "x") mesh.rotation.z = Math.PI / 2;
+  if (axis === "z") mesh.rotation.x = Math.PI / 2;
+  mesh.position.set(x, y, z);
+  mesh.castShadow = cast;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function rod(x1, y1, z1, x2, y2, z2, radius, mat, cast=true) {
+  const start = new THREE.Vector3(x1, y1, z1);
+  const end = new THREE.Vector3(x2, y2, z2);
+  const mid = start.clone().add(end).multiplyScalar(0.5);
+  const dir = end.clone().sub(start);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, dir.length(), 8), mat);
+  mesh.position.copy(mid);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  mesh.castShadow = cast;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function buildStaticWorld() {
+  const water = box(860, 2, 170, materials.water, 0, -1, -75, false);
+  root.add(water);
+  const quay = box(860, 4, 34, materials.quay, 0, 1, 0, false);
+  root.add(quay);
+  const yard = box(860, 3, 190, materials.yard, 0, 0, 110, false);
+  root.add(yard);
+  const railA = box(820, 2, 2.5, materials.rail, 0, 4, 14, false);
+  const railB = box(820, 2, 2.5, materials.rail, 0, 4, 33, false);
+  root.add(railA, railB);
+  for (let i = 0; i <= 10; i += 1) {
+    const x = -410 + i * 82;
+    const tick = box(1.4, 4, 28, materials.rail, x, 4, 23.5, false);
+    root.add(tick);
+  }
+  for (let i = 0; i < 32; i += 1) {
+    const x = -390 + (i % 16) * 50;
+    const z = 70 + Math.floor(i / 16) * 34;
+    const mat = [materials.containerA, materials.containerB, materials.containerC][i % 3];
+    root.add(box(22, 8, 10, mat, x, 7, z));
+  }
+}
+
+function clearDynamic() {
+  for (const obj of currentSceneObjects) obj.parent?.remove(obj);
+  currentSceneObjects = [];
+}
+
+function addDynamic(obj) {
+  (externalPortScene ? activityRoot : root).add(obj);
+  currentSceneObjects.push(obj);
+  return obj;
+}
+
+function createShip(entry, active) {
+  const group = new THREE.Group();
+  const len = Math.max(55, mapLen(Number(entry.berth_end_m) - Number(entry.berth_start_m)));
+  const x = mapX((Number(entry.berth_start_m) + Number(entry.berth_end_m)) / 2);
+  group.position.set(x, 7, -46);
+  group.add(box(len, 14, 34, active ? materials.shipActive : materials.shipIdle, 0, 0, 0));
+  group.add(box(len * 0.82, 4, 26, materials.shipDeck, 0, 9, 0));
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(17, 28, 4), active ? materials.shipActive : materials.shipIdle);
+  bow.rotation.z = Math.PI / 2;
+  bow.rotation.y = Math.PI / 4;
+  bow.position.set(len / 2 + 7, 0, 0);
+  bow.castShadow = true;
+  bow.receiveShadow = true;
+  group.add(bow);
+  for (let i = 0; i < Math.min(10, Math.ceil(Number(entry.estimated_moves) / 300)); i += 1) {
+    const cx = -len * 0.38 + i * Math.min(18, len * 0.76 / 9);
+    const mat = [materials.containerA, materials.containerB, materials.containerC][i % 3];
+    group.add(box(13, 5, 8, mat, cx, 13, -6 + (i % 2) * 12));
+  }
+  return group;
+}
+
+function createCrane(x, phase, active=true) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, 18);
+  const mat = active ? materials.crane : materials.craneIdle;
+  const secondary = active ? materials.craneDark : materials.craneIdle;
+  const trolleyZ = -36 + ((phase % 1) * 78);
+  const cableH = 36 + Math.sin(phase * Math.PI * 2) * 9;
+
+  // Four-leg portal frame, boom, backreach, diagonal trusses and wheel bogies.
+  for (const legX of [-18, 18]) {
+    for (const legZ of [-2, 26]) {
+      group.add(box(5, 58, 5, mat, legX, 32, legZ));
+      group.add(box(10, 4, 8, secondary, legX, 5, legZ));
+      group.add(cylinder(3.2, 4, materials.tire, legX - 5, 3, legZ, "x"));
+      group.add(cylinder(3.2, 4, materials.tire, legX + 5, 3, legZ, "x"));
+    }
+    group.add(rod(legX, 8, -2, legX, 56, 26, 1.1, secondary));
+    group.add(rod(legX, 8, 26, legX, 56, -2, 1.1, secondary));
+  }
+  group.add(box(44, 5, 36, mat, 0, 62, 12));
+  group.add(box(106, 4, 4, mat, -22, 64, -36));
+  group.add(box(70, 4, 4, mat, 31, 64, 42));
+  group.add(box(102, 3, 3, secondary, -22, 69, -36));
+  group.add(box(70, 3, 3, secondary, 31, 69, 42));
+  group.add(rod(-18, 62, 12, -71, 66, -36, 1, secondary));
+  group.add(rod(18, 62, 12, 31, 66, 42, 1, secondary));
+  group.add(rod(-71, 66, -36, -18, 76, 12, 0.8, secondary));
+  group.add(rod(31, 66, 42, 18, 76, 12, 0.8, secondary));
+
+  group.add(box(24, 14, 18, materials.craneWhite, 21, 72, 24));
+  group.add(box(16, 10, 12, materials.glass, -23, 54, -20));
+  group.add(box(12, 5, 10, materials.hazard, -21, 48, -20));
+  for (let i = 0; i < 7; i += 1) {
+    group.add(box(1.4, 5, 18, materials.craneCable, -34 + i * 4, 45 - i * 3, 29, false));
+  }
+
+  group.add(box(13, 6, 10, materials.trolley, -12, 61, trolleyZ));
+  group.add(cylinder(2.2, 16, materials.tire, -18, 59, trolleyZ - 5, "x"));
+  group.add(cylinder(2.2, 16, materials.tire, -6, 59, trolleyZ + 5, "x"));
+  for (const dx of [-5, 5]) {
+    for (const dz of [-3, 3]) {
+      group.add(box(0.8, cableH, 0.8, materials.craneCable, -12 + dx, 58 - cableH / 2, trolleyZ + dz, false));
+    }
+  }
+  group.add(box(22, 4, 9, materials.spreader, -12, 58 - cableH, trolleyZ));
+  group.add(box(20, 8, 8, materials.containerA, -12, 50 - cableH, trolleyZ));
+  return group;
+}
+
+function createExternalCrane(x, phase, active=true) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, 18);
+  const model = externalCraneTemplate.clone(true);
+  model.traverse(obj => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      if (!active && obj.material) {
+        obj.material = obj.material.clone();
+        obj.material.transparent = true;
+        obj.material.opacity = 0.42;
+      }
+    }
+  });
+  group.add(model);
+  const trolleyZ = -30 + ((phase % 1) * 72);
+  const cableH = 38 + Math.sin(phase * Math.PI * 2) * 8;
+  group.add(box(1.2, cableH, 1.2, materials.trolley, -12, 58 - cableH / 2, trolleyZ, false));
+  group.add(box(16, 4, 7, materials.spreader, -12, 58 - cableH, trolleyZ));
+  group.add(box(18, 8, 8, materials.containerA, -12, 50 - cableH, trolleyZ));
+  return group;
+}
+
+function createActivityOverlay(entry, active, phase) {
+  const group = new THREE.Group();
+  const berthStart = Number(entry.berth_start_m);
+  const berthEnd = Number(entry.berth_end_m);
+  const x = mapX((berthStart + berthEnd) / 2);
+  const length = Math.max(30, mapLen(berthEnd - berthStart));
+  const z = -Math.max(74, portModelSize.z * 0.34);
+  const y = 5;
+  const color = active ? 0xffb020 : 0x64748b;
+  const opacity = active ? 0.95 : 0.35;
+  const lineMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity });
+  const markerMat = new THREE.MeshStandardMaterial({ color, emissive: active ? 0x5a2600 : 0x000000, emissiveIntensity: active ? 1.2 : 0, transparent: true, opacity });
+  group.add(box(length, 0.9, 3, lineMat, x, y, z, false));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(11, 1.5, 8, 32), lineMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(x, y + 1, z);
+  group.add(ring);
+  if (active) {
+    const progress = (Number(timeSlider.value) - Number(entry.start_h)) / Math.max(1, Number(entry.end_h) - Number(entry.start_h));
+    const travel = THREE.MathUtils.clamp(progress, 0, 1);
+    const container = box(16, 8, 8, materials.containerA, x, 31 + Math.sin(phase * Math.PI * 2) * 3, z + 22 + travel * 52);
+    container.material = markerMat;
+    group.add(container);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 24, 8), new THREE.MeshBasicMaterial({ color: 0x111827 }));
+    cable.position.set(container.position.x, 18, container.position.z);
+    group.add(cable);
+  }
+  return group;
+}
+
+async function tryLoadExternalCrane() {
+  const candidates = [
+    { url: "assets/models/23520388/3d66.com_23520388.glb", type: "gltf" },
+    { url: "assets/models/23520388/model.glb", type: "gltf" },
+    { url: "assets/models/23520388/3d66.com_23520388.gltf", type: "gltf" },
+    { url: "assets/models/23520388/model.gltf", type: "gltf" },
+    { url: "assets/models/23520388/3d66.com_23520388.fbx", type: "fbx" },
+    { url: "assets/models/23520388/model.fbx", type: "fbx" },
+  ];
+  const gltfLoader = new GLTFLoader();
+  const fbxLoader = new FBXLoader();
+  externalCraneStatus = "正在加载购买的完整码头模型（约 113 MB）...";
+  renderPanels();
+  for (const candidate of candidates) {
+    try {
+      const loaded = candidate.type === "fbx"
+        ? await fbxLoader.loadAsync(candidate.url)
+        : (await gltfLoader.loadAsync(candidate.url)).scene;
+      const source = loaded;
+      const excludedNames = new Set([
+        "_3d66-Editable_mesh-23520388-144",
+        "_3d66-Editable_mesh-23520388-1595",
+        "_3d66-PolyMeshObject-23520388-001",
+      ]);
+      const excludedObjects = [];
+      source.traverse(obj => {
+        if (!obj.isMesh) return;
+        const objectBox = new THREE.Box3().setFromObject(obj);
+        const objectSize = objectBox.getSize(new THREE.Vector3());
+        const objectCenter = objectBox.getCenter(new THREE.Vector3());
+        const isProxyOrBackground = Math.max(objectSize.x, objectSize.y, objectSize.z) > 8000
+          || objectCenter.z < -1000 || objectCenter.z > 2000;
+        if (excludedNames.has(obj.name) || isProxyOrBackground) {
+          excludedObjects.push(obj);
+        } else {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+      for (const obj of excludedObjects) obj.removeFromParent();
+      const box3 = new THREE.Box3().setFromObject(source);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box3.getSize(size);
+      box3.getCenter(center);
+      const maxDim = Math.max(size.x, size.y, size.z, 1);
+      const scale = 780 / maxDim;
+      const centered = new THREE.Group();
+      source.position.copy(center).multiplyScalar(-1);
+      centered.add(source);
+      const normalized = new THREE.Group();
+      normalized.add(centered);
+      normalized.scale.setScalar(scale);
+      // The source scene is Z-up. Bring it into Three.js's Y-up convention.
+      normalized.rotation.x = -Math.PI / 2;
+      portRoot.add(normalized);
+      externalPortScene = normalized;
+      const normalizedBox = new THREE.Box3().setFromObject(normalized);
+      normalizedBox.getSize(portModelSize);
+      root.visible = false;
+      activityRoot.visible = true;
+      externalCraneSource = candidate.url;
+      externalCraneStatus = `已加载购买模型几何：${candidate.url}（已剔除 ${excludedObjects.length} 个背景/代理网格；当前 GLB 无嵌入贴图）`;
+      const focus = new THREE.Vector3(0, Math.min(45, portModelSize.y * 0.22), 0);
+      controls.target.copy(focus);
+      camera.position.set(-410, 180, 450);
+      camera.near = 0.1;
+      camera.far = 4000;
+      camera.updateProjectionMatrix();
+      drawDynamicScene(true);
+      renderPanels();
+      return;
+    } catch (err) {
+      externalCraneStatus = `未找到可直载模型（${candidate.url}）；.max/.vrmesh 需先导出为 GLB/FBX`;
+    }
+  }
+  externalCraneStatus = "未找到可直接加载的模型文件；请确认 GLB 在 assets/models/23520388 目录中";
+  renderPanels();
+}
+
+function drawDynamicScene(force) {
+  const list = entries();
+  const t = Number(timeSlider.value);
+  const key = `${scenarioSel.value}|${algorithmSel.value}|${Math.floor(t * 4) / 4}`;
+  if (!force && key === lastKey) return;
+  lastKey = key;
+  clearDynamic();
+
+  let activeQc = 0;
+  let activeCount = 0;
+  const visible = list.filter(e => Number(e.end_h) >= t - 18 && Number(e.start_h) <= t + 72);
+  for (const entry of visible) {
+    const active = Number(entry.start_h) <= t && t <= Number(entry.end_h);
+    if (active) {
+      activeCount += 1;
+      activeQc += Number(entry.qc_count);
+    }
+    if (externalPortScene) {
+      addDynamic(createActivityOverlay(entry, active, (wavePhase + Number(entry.start_h) * 0.03) % 1));
+    } else {
+      addDynamic(createShip(entry, active));
+    }
+    if (active && !externalPortScene) {
+      const qc = Number(entry.qc_count);
+      const start = Number(entry.berth_start_m);
+      const end = Number(entry.berth_end_m);
+      const span = Math.max(1, end - start);
+      const localProgress = (t - Number(entry.start_h)) / Math.max(1, Number(entry.end_h) - Number(entry.start_h));
+      for (let i = 0; i < qc; i += 1) {
+        const ratio = (i + 0.5) / qc;
+        const x = mapX(start + span * ratio);
+        addDynamic(createCrane(x, (localProgress * 2 + i * 0.17 + wavePhase) % 1, true));
+      }
+    }
+  }
+  activeBadge.textContent = `当前作业船舶 ${activeCount} 艘`;
+  qcBadge.textContent = `岸桥占用 ${activeQc} / ${scenario().available_qc} 台`;
+  timeLabel.textContent = `+${t.toFixed(1)}h`;
+  dateLabel.textContent = dateAt(t);
+}
+
+function renderPanels() {
+  const m = metrics();
+  const list = entries();
+  const t = Number(timeSlider.value);
+  const items = [
+    ["总离港延误", `${Number(m.total_delay_h).toFixed(1)} h`],
+    ["计划跨度", `${Number(m.schedule_makespan_h).toFixed(1)} h`],
+    ["岸桥利用率", `${(Number(m.qc_utilization) * 100).toFixed(1)}%`],
+    ["平均岸桥数", Number(m.avg_qc_count).toFixed(2)],
+  ];
+  cards.innerHTML = items.map(([k,v]) => `<div class="card"><span>${k}</span><strong>${v}</strong></div>`).join("");
+  document.getElementById("modelStatus").textContent = externalCraneStatus;
+  shipRows.innerHTML = list.map(e => {
+    const active = Number(e.start_h) <= t && t <= Number(e.end_h);
+    return `<tr class="${active ? "active" : ""}"><td>${esc(e.vessel_name)}<br><span class="small">${esc(e.call_id)}</span></td><td>${Number(e.start_h).toFixed(1)}-${Number(e.end_h).toFixed(1)}h</td><td>${Number(e.berth_start_m).toFixed(0)}-${Number(e.berth_end_m).toFixed(0)}m</td><td>${e.qc_count}</td></tr>`;
+  }).join("");
+}
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const width = Math.max(320, rect.width);
+  const height = Math.max(560, rect.height);
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+}
+
+function animate() {
+  wavePhase = (wavePhase + 0.004) % 1;
+  frameCount += 1;
+  if (frameCount % 8 === 0) drawDynamicScene(true);
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+
+window.addEventListener("resize", resize);
+buildStaticWorld();
+setInitialTime();
+resize();
+drawDynamicScene(true);
+renderPanels();
+tryLoadExternalCrane();
+animate();
+  </script>
+</body>
+</html>

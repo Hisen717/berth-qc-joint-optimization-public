@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+*.bak
+
+# Office / export files that should not be committed by accident
+*.doc
+*.docx
+*.pdf
+*.ppt
+*.pptx
+*.xls
+*.xlsx
+
+# Local run artifacts
+data_processed/
+data/berth_qc_*.csv
+outputs/**/*.log
+outputs/**/*.tmp
+outputs/**/*.bak
+outputs/*.json
+outputs/*_validation.txt
+outputs/*_convergence_*.csv
+build/
+dist/

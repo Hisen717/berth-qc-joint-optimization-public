@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="760" viewBox="0 0 1400 760">
+<rect width="100%" height="100%" fill="#f8fafc"/>
+<text x="700.0" y="34" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#0f172a">7d BA-QCGA Berth Space-Time</text>
+<rect x="110" y="70" width="1260" height="620" fill="#ffffff" stroke="#cbd5e1"/>
+<line x1="110.0" y1="70" x2="110.0" y2="690" stroke="#e2e8f0"/>
+<text x="110.0" y="726" text-anchor="middle" font-family="Arial" font-size="12" fill="#475569">0h</text>
+<line x1="403.6" y1="70" x2="403.6" y2="690" stroke="#e2e8f0"/>
+<text x="403.6" y="726" text-anchor="middle" font-family="Arial" font-size="12" fill="#475569">24h</text>
+<line x1="697.2" y1="70" x2="697.2" y2="690" stroke="#e2e8f0"/>
+<text x="697.2" y="726" text-anchor="middle" font-family="Arial" font-size="12" fill="#475569">48h</text>
+<line x1="990.8" y1="70" x2="990.8" y2="690" stroke="#e2e8f0"/>
+<text x="990.8" y="726" text-anchor="middle" font-family="Arial" font-size="12" fill="#475569">72h</text>
+<line x1="1284.4" y1="70" x2="1284.4" y2="690" stroke="#e2e8f0"/>
+<text x="1284.4" y="726" text-anchor="middle" font-family="Arial" font-size="12" fill="#475569">96h</text>
+<line x1="110" y1="70.0" x2="1370" y2="70.0" stroke="#e2e8f0"/>
+<text x="98" y="74.0" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">0m</text>
+<line x1="110" y1="136.0" x2="1370" y2="136.0" stroke="#e2e8f0"/>
+<text x="98" y="140.0" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">250m</text>
+<line x1="110" y1="201.9" x2="1370" y2="201.9" stroke="#e2e8f0"/>
+<text x="98" y="205.9" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">500m</text>
+<line x1="110" y1="267.9" x2="1370" y2="267.9" stroke="#e2e8f0"/>
+<text x="98" y="271.9" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">750m</text>
+<line x1="110" y1="333.8" x2="1370" y2="333.8" stroke="#e2e8f0"/>
+<text x="98" y="337.8" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">1000m</text>
+<line x1="110" y1="399.8" x2="1370" y2="399.8" stroke="#e2e8f0"/>
+<text x="98" y="403.8" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">1250m</text>
+<line x1="110" y1="465.7" x2="1370" y2="465.7" stroke="#e2e8f0"/>
+<text x="98" y="469.7" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">1500m</text>
+<line x1="110" y1="531.7" x2="1370" y2="531.7" stroke="#e2e8f0"/>
+<text x="98" y="535.7" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">1750m</text>
+<line x1="110" y1="597.7" x2="1370" y2="597.7" stroke="#e2e8f0"/>
+<text x="98" y="601.7" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">2000m</text>
+<line x1="110" y1="663.6" x2="1370" y2="663.6" stroke="#e2e8f0"/>
+<text x="98" y="667.6" text-anchor="end" font-family="Arial" font-size="12" fill="#475569">2250m</text>
+<rect x="207.9" y="70.0" width="146.8" height="88.4" rx="4" fill="#2563eb" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="213.9" y="88.0" font-family="Arial" font-size="12" fill="#fff">SC003 WAN HAI A20 QC3</text>
+<rect x="207.9" y="175.5" width="183.5" height="88.4" rx="4" fill="#dc2626" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="213.9" y="193.5" font-family="Arial" font-size="12" fill="#fff">SC001 HMM EMERALD QC3</text>
+<rect x="207.9" y="281.1" width="134.6" height="88.4" rx="4" fill="#059669" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="213.9" y="299.1" font-family="Arial" font-size="12" fill="#fff">SC002 KOTA EAGLE QC3</text>
+<rect x="501.5" y="320.6" width="232.4" height="97.2" rx="4" fill="#7c3aed" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="507.5" y="338.6" font-family="Arial" font-size="12" fill="#fff">SC004 AFIF QC3</text>
+<rect x="501.5" y="439.4" width="195.7" height="105.5" rx="4" fill="#ea580c" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="507.5" y="457.4" font-family="Arial" font-size="12" fill="#fff">SC006 ONE TREASURE QC4</text>
+<rect x="501.5" y="558.1" width="281.4" height="105.5" rx="4" fill="#0891b2" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="507.5" y="576.1" font-family="Arial" font-size="12" fill="#fff">SC005 COSCO SHIPPING LIBRA QC4</text>
+<rect x="795.0" y="70.0" width="244.7" height="105.5" rx="4" fill="#be123c" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="801.0" y="88.0" font-family="Arial" font-size="12" fill="#fff">SC007 COSCO SHIPPING UNIVERSE QC4</text>
+<rect x="1088.6" y="162.3" width="281.4" height="105.5" rx="4" fill="#4f46e5" opacity="0.84" stroke="#0f172a" stroke-width="0.5"/>
+<text x="1094.6" y="180.3" font-family="Arial" font-size="12" fill="#fff">SC008 OOCL HONG KONG QC4</text>
+<text x="700.0" y="750" text-anchor="middle" font-family="Arial" font-size="13" fill="#475569">Time from planning start (hours)</text>
+<text transform="translate(24 380.0) rotate(-90)" text-anchor="middle" font-family="Arial" font-size="13" fill="#475569">Quay position (m)</text>
+</svg>

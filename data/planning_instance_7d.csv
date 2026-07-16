@@ -1,0 +1,9 @@
+﻿arrival_h,call_id,data_status,due_h,loa_m,preferred_pos_m,qc_max,qc_min,schedule_type,terminal_code,teu,vessel_name,workload_moves
+8.0,SC001,constructed_from_public_service_pdf_and_real_vessel_specs,44.0,335.06,350,6,3,service_schedule_based,SIPGSD,13788,HMM EMERALD,1400
+8.0,SC002,constructed_from_public_service_pdf_and_real_vessel_specs,44.0,335.0,700,6,3,service_schedule_based,SIPGSD,14000,KOTA EAGLE,1050
+8.0,SC003,constructed_from_public_service_pdf_and_real_vessel_specs,44.0,335.0,0,6,3,service_schedule_based,SIPGSD,13100,WAN HAI A20,1100
+32.0,SC004,constructed_from_public_service_pdf_and_real_vessel_specs,92.0,368.5,1050,6,3,service_schedule_based,SIPGSD,14993,AFIF,1800
+32.0,SC005,constructed_from_public_service_pdf_and_real_vessel_specs,116.0,399.717,1750,7,4,service_schedule_based,SIPGSD,20038,COSCO SHIPPING LIBRA,2750
+32.0,SC006,constructed_from_public_service_pdf_and_real_vessel_specs,92.0,400.0,1400,7,4,service_schedule_based,SIPGSD,20182,ONE TREASURE,1900
+56.0,SC007,constructed_from_public_service_pdf_and_real_vessel_specs,116.0,399.9,0,7,4,service_schedule_based,SIPGSD,21237,COSCO SHIPPING UNIVERSE,2350
+80.0,SC008,constructed_from_public_service_pdf_and_real_vessel_specs,140.0,399.87,350,7,4,service_schedule_based,SIPGSD,21413,OOCL HONG KONG,2750
